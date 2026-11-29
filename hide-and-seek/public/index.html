@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1e2250">
+<title>Hide &amp; Seek</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700;800&display=swap">
+<style>
+:root{--ink:#1e2250;--ink2:#343a86;--chalk:#f6f4ff;--lamp:#ffc83d;--bad:#e5384f;--dim:#a3a9de}
+*{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{background:var(--chalk);color:var(--ink);font:500 16px/1.4 'Bricolage Grotesque',system-ui,sans-serif}
+:focus-visible{outline:3px solid var(--lamp);outline-offset:2px}
+input,button{font:inherit;color:inherit;border-radius:14px;border:2px solid var(--ink);background:#fff;padding:12px 16px;min-height:48px}
+button{cursor:pointer;font-weight:700;background:transparent}
+button.pri{background:var(--lamp)}
+
+#home{min-height:100dvh;max-width:440px;margin:auto;padding:max(32px,env(safe-area-inset-top)) 24px max(24px,env(safe-area-inset-bottom));display:flex;flex-direction:column;justify-content:space-between;gap:40px}
+.ring{width:112px;display:block;margin-bottom:28px;color:var(--ink)}
+h1{font-weight:800;font-size:clamp(52px,17vw,80px);line-height:.92;letter-spacing:-.035em}
+.sub{margin-top:16px;font-size:18px;max-width:26ch}
+.form{display:grid;gap:12px}
+.join{display:grid;grid-template-columns:1fr auto;gap:10px}
+#codeIn{text-transform:uppercase;letter-spacing:.3em;text-align:center;font-weight:800}
+#err{min-height:1.4em;font-size:15px;color:var(--ink2)}
+#err.bad{color:var(--bad);font-weight:700}
+
+#game{display:none;position:relative;height:100dvh;flex-direction:column}
+#game.on{display:flex}
+#map{flex:1;min-height:0}
+.top{position:absolute;z-index:1200;top:max(10px,env(safe-area-inset-top));left:10px;right:10px;display:flex;gap:8px;pointer-events:none}
+.top button{pointer-events:auto;background:var(--ink);color:var(--chalk);min-height:44px;padding:8px 16px}
+.top .sp{flex:1}
+#code{font-weight:800;font-size:22px;letter-spacing:.2em;padding-left:20px}
+#note{position:absolute;z-index:1200;top:calc(max(10px,env(safe-area-inset-top)) + 56px);left:50%;transform:translateX(-50%);background:var(--lamp);color:var(--ink);padding:8px 16px;border-radius:999px;font-weight:700;font-size:15px;width:max-content;max-width:calc(100% - 24px);text-align:center;box-shadow:0 2px 10px #0004}
+.sheet{background:var(--ink);color:var(--chalk);padding:14px 16px max(14px,env(safe-area-inset-bottom));display:grid;gap:12px}
+.roster{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:8px;padding:5px 12px 5px 8px;border-radius:999px;background:var(--ink2);font-size:14px;font-weight:700}
+.chip:before{content:'';width:14px;height:14px;border-radius:50%;background:var(--c);border:2px solid #fff}
+.row{display:flex;justify-content:space-between;gap:12px;font-size:15px}
+.dim{color:var(--dim)}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sheet button{border-color:var(--chalk);color:var(--chalk)}
+.sheet input[type=range]{width:100%;min-height:32px;padding:0;border:0;background:none;accent-color:var(--lamp);margin-bottom:6px}
+
+.pin{position:relative}
+.pin i{position:absolute;left:-10px;top:-10px;width:20px;height:20px;border-radius:50%;background:var(--c);border:3px solid #fff;box-shadow:0 1px 6px #0006}
+.pin b{position:absolute;top:13px;left:0;transform:translateX(-50%);padding:2px 8px;border-radius:8px;background:var(--ink);color:#fff;font:700 12px 'Bricolage Grotesque',system-ui,sans-serif;white-space:nowrap}
+@media (prefers-reduced-motion:no-preference){.pin.me i{animation:ping 2.2s ease-out infinite}}
+@keyframes ping{from{box-shadow:0 0 0 0 var(--c)}to{box-shadow:0 0 0 24px #fff0}}
+</style>
+</head>
+<body>
+
+<main id="home">
+  <div>
+    <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
+      <circle cx="60" cy="60" r="54" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="7 9" stroke-linecap="round"/>
+      <circle cx="82" cy="44" r="8" fill="#ffc83d" stroke="currentColor" stroke-width="3"/>
+    </svg>
+    <h1>Ready or not.</h1>
+    <p class="sub">Make a room, share the code, and mark the play area on the map.</p>
+  </div>
+  <div class="form">
+    <input id="name" placeholder="Your name" maxlength="16" autocomplete="nickname">
+    <button id="create" class="pri">Create room</button>
+    <div class="join">
+      <input id="codeIn" placeholder="Room code" maxlength="4" autocapitalize="characters" autocomplete="off">
+      <button id="join">Join room</button>
+    </div>
+    <p id="err"></p>
+  </div>
+</main>
+
+<section id="game">
+  <div class="top">
+    <button id="code" aria-label="Share invite link"></button>
+    <span class="sp"></span>
+    <button id="locate">Find me</button>
+    <button id="leave">Leave</button>
+  </div>
+  <p id="note" hidden></p>
+  <div id="map"></div>
+  <div class="sheet">
+    <div class="roster" id="roster"></div>
+    <div class="row"><span id="areaTxt"></span><span id="gps" class="dim"></span></div>
+    <div id="host" hidden>
+      <input type="range" id="radius" min="50" max="2000" step="10" value="300" aria-label="Play area radius">
+      <div class="btns">
+        <button id="aMe">Center on me</button>
+        <button id="aPick">Pick on map</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
+const uid = () => crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36);
+const ls = {
+  get: k => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} }
+};
+let key = ls.get('hsKey');
+if (!key) ls.set('hsKey', key = uid()); // private id that lets a phone rejoin as the same player
+
+const map = L.map('map', { zoomControl: false }).setView([20, 0], 2);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19,
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+}).addTo(map);
+new ResizeObserver(() => map.invalidateSize()).observe($('map'));
+
+let ws, timer, intent = null, retry = 0, offline = false, inRoom = false, roomCode = '';
+let area = null, areaCircle = null, accCircle = null, meLL = null, gpsErr = '';
+let picking = false, dragging = false, wasOut = false;
+let watchId = null, centered = false, lastSent = 0, lock = null;
+const markers = new Map();
+const noteEl = $('note');
+
+const msg = (t, bad) => { $('err').textContent = t; $('err').className = bad ? 'bad' : ''; };
+const send = m => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); };
+
+/* ---------- connection (reconnects by itself) ---------- */
+function open() {
+  clearTimeout(timer);
+  if (ws) { ws.onclose = null; ws.close(); }
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+  ws.onopen = () => { retry = 0; offline = false; send({ t: 'join', key, ...intent }); };
+  ws.onmessage = e => onMsg(JSON.parse(e.data));
+  ws.onclose = () => {
+    offline = true; note();
+    if (intent) timer = setTimeout(open, Math.min(500 * 2 ** retry++, 8000));
+  };
+}
+
+function onMsg(s) {
+  if (s.t === 'err') {
+    intent = null; ls.set('hsRoom', null);
+    ws.close(); showHome(); msg(s.msg, true);
+  } else if (s.t === 'state' && intent) {
+    if (!inRoom) enter(s);
+    render(s);
+  }
+}
+
+/* ---------- screens ---------- */
+function enter(s) {
+  inRoom = true; roomCode = s.code;
+  intent = { name: intent.name, code: s.code };
+  ls.set('hsRoom', s.code);
+  $('code').textContent = s.code;
+  $('home').hidden = true; $('game').classList.add('on');
+  startGps(); awake();
+}
+
+function resetGame() {
+  inRoom = false;
+  if (watchId != null) navigator.geolocation.clearWatch(watchId);
+  watchId = null; centered = false; meLL = null; area = null; gpsErr = ''; picking = false;
+  markers.forEach(m => m.remove()); markers.clear();
+  [areaCircle, accCircle].forEach(c => c && c.remove());
+  areaCircle = accCircle = null;
+  if (lock) { lock.release().catch(() => {}); lock = null; }
+}
+
+function showHome() {
+  if (inRoom) resetGame();
+  $('home').hidden = false; $('game').classList.remove('on');
+}
+
+/* ---------- drawing ---------- */
+const pin = (p, me) => L.divIcon({
+  className: '', iconSize: [0, 0],
+  html: `<div class="pin${me ? ' me' : ''}" style="--c:${p.color}"><i></i><b>${esc(p.name)}</b></div>`
+});
+
+function drawArea(a) {
+  area = a;
+  if (!a) { if (areaCircle) areaCircle.remove(); areaCircle = null; return; }
+  const ll = [a.lat, a.lng];
+  if (areaCircle) areaCircle.setLatLng(ll).setRadius(a.r);
+  else areaCircle = L.circle(ll, {
+    radius: a.r, color: '#1e2250', weight: 3, dashArray: '10 10',
+    fillColor: '#ffc83d', fillOpacity: .14, interactive: false
+  }).addTo(map);
+}
+
+function note() {
+  const out = !!(area && meLL && map.distance(meLL, [area.lat, area.lng]) > area.r);
+  if (out && !wasOut && navigator.vibrate) navigator.vibrate(300);
+  wasOut = out;
+  const t = offline ? 'Reconnecting…'
+    : gpsErr || (picking && 'Tap the map to place the center') || (out && 'You are outside the play area') || '';
+  noteEl.textContent = t; noteEl.hidden = !t;
+}
+
+function render(s) {
+  const host = s.you === s.host;
+  $('roster').innerHTML = s.players.map(p => {
+    const tags = [p.id === s.you && 'you', p.id === s.host && 'host'].filter(Boolean);
+    return `<span class="chip" style="--c:${p.color}">${esc(p.name)}${tags.length ? ' (' + tags.join(', ') + ')' : ''}</span>`;
+  }).join('');
+  $('host').hidden = !host;
+
+  if (!dragging) {
+    drawArea(s.area);
+    if (s.area) $('radius').value = s.area.r;
+    $('areaTxt').textContent = s.area ? `Play area: ${Math.round(s.area.r)} m radius`
+      : host ? 'Set the play area below' : 'Waiting for the host to set the play area';
+  }
+
+  const seen = new Set();
+  for (const p of s.players) {
+    if (!p.pos) continue;
+    seen.add(p.id);
+    const ll = [p.pos.lat, p.pos.lng], m = markers.get(p.id);
+    if (m) m.setLatLng(ll);
+    else markers.set(p.id, L.marker(ll, { icon: pin(p, p.id === s.you), interactive: false, keyboard: false }).addTo(map));
+  }
+  for (const [id, m] of markers) if (!seen.has(id)) { m.remove(); markers.delete(id); }
+  note();
+}
+
+/* ---------- GPS + screen wake lock ---------- */
+function startGps() {
+  if (watchId != null) return;
+  if (!navigator.geolocation) { gpsErr = 'This browser has no location support'; note(); return; }
+  gpsErr = 'Waiting for your GPS fix…'; note();
+  watchId = navigator.geolocation.watchPosition(pos => {
+    const { latitude: lat, longitude: lng, accuracy: acc } = pos.coords;
+    gpsErr = ''; meLL = L.latLng(lat, lng);
+    $('gps').textContent = `GPS ±${Math.round(acc)} m`;
+    if (accCircle) accCircle.setLatLng(meLL).setRadius(acc);
+    else accCircle = L.circle(meLL, { radius: acc, color: '#1c7ed6', weight: 1, fillOpacity: .1, interactive: false }).addTo(map);
+    if (!centered) { centered = true; map.setView(meLL, 17); }
+    const now = Date.now();
+    if (now - lastSent > 1000) { lastSent = now; send({ t: 'pos', lat, lng, acc }); }
+    note();
+  }, err => {
+    gpsErr = err.code === 1 ? 'Location is blocked. Allow it in your browser settings.' : 'Can’t get a GPS fix yet';
+    note();
+  }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
+}
+
+async function awake() { try { lock = await navigator.wakeLock.request('screen'); } catch {} }
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || !intent) return;
+  if (inRoom) awake();
+  if (!ws || ws.readyState > 1) open();
+});
+
+/* ---------- buttons ---------- */
+function go(extra) {
+  const name = $('name').value.trim() || 'Player';
+  ls.set('hsName', name);
+  intent = { name, ...extra };
+  msg('Connecting…');
+  open();
+}
+$('create').onclick = () => go({ create: true });
+$('join').onclick = () => {
+  const c = $('codeIn').value.trim().toUpperCase();
+  if (c.length !== 4) return msg('Enter the 4-letter room code.', true);
+  go({ code: c });
+};
+
+$('leave').onclick = () => {
+  if (!confirm('Leave this game?')) return;
+  send({ t: 'leave' });
+  intent = null; ls.set('hsRoom', null);
+  ws.close(); showHome(); msg('');
+};
+
+$('locate').onclick = () => meLL ? map.setView(meLL, Math.max(map.getZoom(), 16)) : note();
+
+$('code').onclick = async () => {
+  const url = `${location.origin}/?room=${roomCode}`, el = $('code');
+  try {
+    if (navigator.share) await navigator.share({ title: 'Hide & Seek', text: `Join my game with code ${roomCode}`, url });
+    else {
+      await navigator.clipboard.writeText(url);
+      el.textContent = 'Link copied';
+      setTimeout(() => { el.textContent = roomCode; }, 1500);
+    }
+  } catch {}
+};
+
+/* host: play area */
+const sendArea = ll => send({ t: 'area', lat: ll.lat, lng: ll.lng, r: +$('radius').value });
+$('radius').onpointerdown = () => { dragging = true; };
+$('radius').oninput = e => {
+  const r = +e.target.value;
+  $('areaTxt').textContent = `Play area: ${r} m radius`;
+  if (areaCircle) areaCircle.setRadius(r);
+};
+$('radius').onchange = () => { dragging = false; if (areaCircle) sendArea(areaCircle.getLatLng()); };
+$('aMe').onclick = () => meLL ? sendArea(meLL) : note();
+$('aPick').onclick = () => { picking = !picking; note(); };
+map.on('click', e => { if (!picking) return; picking = false; sendArea(e.latlng); note(); });
+
+/* ---------- start-up ---------- */
+$('name').value = ls.get('hsName') || '';
+const param = new URLSearchParams(location.search).get('room');
+if (param) $('codeIn').value = param.slice(0, 4).toUpperCase();
+else if (ls.get('hsRoom') && ls.get('hsName')) { // phone reloaded: jump back into the game
+  intent = { name: ls.get('hsName'), code: ls.get('hsRoom') };
+  msg('Rejoining your game…');
+  open();
+}
+</script>
+</body>
+</html>
